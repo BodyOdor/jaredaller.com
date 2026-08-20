@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bethania Ward — Second Hour Class Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1424;
+    --card: #131c2f;
+    --border: #223049;
+    --ink: #e8edf6;
+    --muted: #94a5c2;
+    --faint: #5b6c86;
+
+    --room: #dfe6f1;      /* light room floor */
+    --hall: #c6d1e2;      /* corridors */
+    --svc:  #ccd6e5;      /* service rooms */
+    --wall: #0d1424;      /* wall seams = page bg */
+    --lbl:  #51617c;      /* labels on light floor */
+
+    --ss: #10b981;  --eq: #818cf8;  --rs: #f472b6;  --ym: #fbbf24;  --yw: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header {
+    background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 22px;
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  h1 { font-family: "Lora", Georgia, serif; font-size: 20px; font-weight: 700; }
+  .meta { font-size: 12px; color: var(--muted); }
+
+  main { padding: 16px; display: flex; gap: 16px; align-items: flex-start; max-width: 1440px; margin: 0 auto; }
+
+  /* ===== MAP ===== */
+  .map-wrap {
+    flex: 1 1 auto; min-width: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+  }
+  .info-bar {
+    min-height: 44px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px; margin-bottom: 8px; border-radius: 8px;
+    background: #1a2540; font-size: 13px; color: var(--muted);
+  }
+  .info-bar strong { color: var(--ink); font-size: 14px; }
+  .info-bar .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+  .info-bar .clear-btn {
+    margin-left: auto; border: 1px solid #33456b; background: transparent; color: var(--muted);
+    font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .info-bar .clear-btn:hover { color: var(--ink); border-color: var(--muted); }
+
+  svg { display: block; width: 100%; height: auto; }
+
+  .rm   { fill: var(--room); stroke: var(--wall); stroke-width: 3; }
+  .hall { fill: var(--hall); stroke: var(--wall); stroke-width: 3; }
+  .svc  { fill: var(--svc);  stroke: var(--wall); stroke-width: 3; }
+  .clickable { cursor: pointer; transition: fill .15s; }
+  .clickable:hover { fill: #ffffff; }
+
+  text { pointer-events: none; user-select: none; }
+  .lbl    { font: 600 15px ui-sans-serif, system-ui, sans-serif; fill: var(--lbl); text-anchor: middle; }
+  .lbl-num{ font: 800 17px ui-sans-serif, system-ui, sans-serif; fill: #3b4c66; text-anchor: middle; }
+  .lbl-sm { font: 600 11.5px ui-sans-serif, system-ui, sans-serif; fill: #7484a0; text-anchor: middle; letter-spacing: .5px; }
+  .lbl-lg { font: 700 24px ui-sans-serif, system-ui, sans-serif; fill: #7484a0; text-anchor: middle; letter-spacing: 5px; }
+  .lbl-vert { writing-mode: vertical-rl; }
+  .plan-title { font: 700 20px "Lora", Georgia, serif; fill: #33456b; letter-spacing: 3px; }
+
+  .veil { fill: var(--bg); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .veil.show { opacity: .68; }
+
+  #hl { opacity: 0; pointer-events: none; }
+  #hl.show { opacity: 1; }
+  #hlTint { animation: none; }
+  #hl.show #hlTint { animation: pulse 1.7s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { stroke-opacity: 1; } 50% { stroke-opacity: .35; } }
+
+  #routeGlow { fill: none; stroke: #f8fafc; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+  #routePath { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 2 13; opacity: 0; }
+  #routeGlow.show { opacity: .18; }
+  #routePath.show { opacity: 1; animation: march 1.1s linear infinite; }
+  @keyframes march { to { stroke-dashoffset: -30; } }
+
+  #startDot { opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #startDot.show { opacity: 1; }
+  #destPin { opacity: 0; pointer-events: none; }
+  #destPin.show { opacity: 1; animation: drop .35s ease-out; }
+  @keyframes drop { from { opacity: 0; transform: translate(var(--px), calc(var(--py) - 18px)); }
+                    to   { opacity: 1; transform: translate(var(--px), var(--py)); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    #routePath.show, #hl.show #hlTint, #destPin.show { animation: none; }
+  }
+
+  /* ===== SIDE PANEL ===== */
+  .panel {
+    flex: 0 0 300px; background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto;
+  }
+  .panel h3 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
+    margin: 14px 0 4px; padding-bottom: 5px; border-bottom: 1px solid var(--border);
+  }
+  .panel h3:first-of-type { margin-top: 0; }
+  .panel .time { font-size: 11px; color: var(--faint); margin-bottom: 6px; }
+  .class-btn {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    border: 1px solid transparent; background: none; font: inherit; font-size: 13px; color: var(--ink);
+    padding: 7px 8px; border-radius: 8px; cursor: pointer;
+  }
+  .class-btn:hover { background: #1a2540; }
+  .class-btn:focus-visible { outline: 2px solid var(--eq); outline-offset: 1px; }
+  .class-btn.active { border-color: currentColor; background: #1a2540; }
+  .class-btn .dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+  .class-btn .rm-badge { margin-left: auto; color: var(--muted); font-weight: 700; font-size: 12px; }
+  .key { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 3px 8px; }
+  .key .dot { width: 9px; height: 9px; border-radius: 3px; }
+  .hint { font-size: 12px; color: var(--muted); background: #1a2540; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    .panel { flex: 0 0 auto; position: static; width: 100%; max-height: none; order: -1; }
+    .class-btn { font-size: 15px; padding: 11px 10px; }
+    .class-btn .rm-badge { font-size: 13px; }
+    .hint { font-size: 13px; }
+    .info-bar { position: sticky; top: 0; z-index: 5; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Bethania Ward · Second Hour Class Map</h1>
+  <div class="meta">Sacrament Meeting 9:00 AM &nbsp;·&nbsp; Block 1: 10:05–10:30 &nbsp;·&nbsp; Block 2: 10:35–11:00</div>
+</header>
+
+<main>
+  <div class="map-wrap">
+    <div class="info-bar" id="infoBar"><span id="infoText">Tap a class in the list (or a room on the map) to see where to go. Routes start from the chapel.</span></div>
+
+    <svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1588 1505" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bethania Ward floorplan">
+  <!-- Generator: Adobe Illustrator 30.2.1, SVG Export Plug-In . SVG Version: 2.1.1 Build 1)  -->
+  <defs>
+    <style>
+      .st0 {
+        font-size: 14px;
+        letter-spacing: 0em;
+      }
+
+      .st0, .st1, .st2, .st3, .st4, .st5, .st6, .st7, .st8, .st9, .st10 {
+        font-weight: 700;
+        isolation: isolate;
+      }
+
+      .st0, .st1, .st2, .st3, .st4, .st5, .st7, .st8, .st9, .st10 {
+        font-family: Arial-BoldMT, Arial;
+      }
+
+      .st0, .st1, .st2, .st3, .st11, .st8, .st9 {
+        fill: #7484a0;
+      }
+
+      .st1 {
+        letter-spacing: 0em;
+      }
+
+      .st1, .st2 {
+        font-size: 11.5px;
+      }
+
+      .st2 {
+        letter-spacing: 0em;
+      }
+
+      .st3 {
+        font-size: 24px;
+        letter-spacing: .2em;
+      }
+
+      .st4 {
+        font-size: 17.9px;
+      }
+
+      .st4, .st10 {
+        fill: #3b4c66;
+      }
+
+      .st5 {
+        font-size: 15px;
+      }
+
+      .st5, .st7 {
+        fill: #51617c;
+      }
+
+      .st12 {
+        fill: #ccd6e5;
+      }
+
+      .st12, .st13, .st14 {
+        stroke: #0d1424;
+        stroke-width: 3px;
+      }
+
+      .st6 {
+        fill: #33456b;
+        font-family: Georgia-Bold, Georgia;
+        font-size: 20px;
+        letter-spacing: .1em;
+      }
+
+      .st13 {
+        fill: #c6d1e2;
+      }
+
+      .st15 {
+        fill: #0d1424;
+      }
+
+      .st7 {
+        font-size: 15.8px;
+      }
+
+      .st8 {
+        letter-spacing: 0em;
+      }
+
+      .st8, .st9 {
+        font-size: 12.1px;
+      }
+
+      .st9 {
+        letter-spacing: 0em;
+      }
+
+      .st16 {
+        opacity: .7;
+      }
+
+      .st10 {
+        font-size: 17px;
+      }
+
+      .st14 {
+        fill: #dfe6f1;
+      }
+    </style>
+  </defs>
+  <rect id="background" class="st15" width="1588" height="1505"/>
+  <g id="building">
+    <rect class="st14" x="1330" y="1092" width="102" height="103"/>
+    <text class="st1" transform="translate(1362.8 1142)"><tspan x="0" y="0">RM 28</tspan></text>
+    <rect class="st14" x="1432" y="1092" width="93" height="103"/>
+    <text class="st1" transform="translate(1459.8 1142)"><tspan x="0" y="0">RM 29</tspan></text>
+    <rect class="st12" x="1236" y="985" width="53.5" height="156.8"/>
+    <rect id="room-stor" class="clickable st12" x="329.3" y="312.8" width="104" height="128"/>
+    <polygon class="st12" points="910.9 426.6 858 426.6 858 535 910.9 535 1020.8 535 1020.8 426.6 910.9 426.6"/>
+    <polygon class="st12" points="1287.9 818.2 1287.9 928 862 928 862 818 862 267.6 1156 267.6 1156 222 862 222 862 221.3 808.8 221.3 808.8 420 700 420 700 462 808.8 462 808.8 818 742 818 742 1141 862 1141 862 985 1287.9 985 1287.9 1195.6 1330 1195.6 1330 818.2 1287.9 818.2"/>
+    <rect class="st12" x="127" y="55" width="89" height="61"/>
+    <text class="st1" transform="translate(140.9 90)"><tspan x="0" y="0">STORAGE</tspan></text>
+    <rect class="st12" x="216" y="55" width="52" height="61"/>
+    <text class="st1" transform="translate(224.1 90)"><tspan x="0" y="0">MECH</tspan></text>
+    <rect id="room-10" class="st14" x="127" y="116" width="141" height="122"/>
+    <text class="st5" transform="translate(158.2 170)"><tspan x="0" y="0">Classroom</tspan></text>
+    <text class="st10" transform="translate(182.8 192)"><tspan x="0" y="0">104</tspan></text>
+    <rect id="room-9" class="st14" x="127" y="238" width="141" height="95"/>
+    <text class="st5" transform="translate(158.2 280)"><tspan x="0" y="0">Classroom</tspan></text>
+    <text class="st10" transform="translate(182.8 302)"><tspan x="0" y="0">103</tspan></text>
+    <rect id="room-8" class="clickable st14" x="127" y="333" width="141" height="133"/>
+    <text class="st5" transform="translate(158.2 392)"><tspan x="0" y="0">Classroom</tspan></text>
+    <text class="st10" transform="translate(182.8 414)"><tspan x="0" y="0">102</tspan></text>
+    <rect id="room-7" class="clickable st14" x="127" y="466" width="141" height="154"/>
+    <text class="st5" transform="translate(158.2 535)"><tspan x="0" y="0">Classroom</tspan></text>
+    <text class="st10" transform="translate(182.8 557)"><tspan x="0" y="0">101</tspan></text>
+    <text class="st1" transform="translate(292 504.2) rotate(90)"><tspan x="0" y="0">CORRIDOR</tspan></text>
+    <rect class="st14" x="85" y="620" width="183" height="125"/>
+    <text class="st2" transform="translate(123.7 676)"><tspan x="0" y="0">WINSTON-SALEM</tspan></text>
+    <text class="st1" transform="translate(152.5 691)"><tspan x="0" y="0">BISHOP</tspan></text>
+    <rect class="st14" x="85" y="745" width="60" height="87"/>
+    <text class="st2" transform="translate(95.8 792)"><tspan x="0" y="0">WORK</tspan></text>
+    <rect class="st14" x="145" y="745" width="73" height="87"/>
+    <text class="st2" transform="translate(169.2 784)"><tspan x="0" y="0">W-S</tspan></text>
+    <text class="st1" transform="translate(159.9 799)"><tspan x="0" y="0">CLERK</tspan></text>
+    <rect class="st14" x="218" y="745" width="50" height="87"/>
+    <text class="st2" transform="translate(227.6 792)"><tspan x="0" y="0">WAIT</tspan></text>
+    <rect class="st12" x="85" y="832" width="93" height="80"/>
+    <text class="st1" transform="translate(113.1 876)"><tspan x="0" y="0">MECH</tspan></text>
+    <rect class="st12" x="178" y="832" width="45" height="103"/>
+    <text class="st2" transform="translate(194.3 888)"><tspan x="0" y="0">W</tspan></text>
+    <rect class="st12" x="223" y="832" width="45" height="103"/>
+    <text class="st1" transform="translate(240 888)"><tspan x="0" y="0">M</tspan></text>
+    <rect class="st14" x="85" y="912" width="93" height="93"/>
+    <text class="st1" transform="translate(100.5 954)"><tspan x="0" y="0">MOTHERS</tspan></text>
+    <text class="st1" transform="translate(104.9 969)"><tspan x="0" y="0">LOUNGE</tspan></text>
+    <polygon class="st13" points="451.8 462 451.8 420 329.1 420 329.1 55 268 55 268 818 268 935 178 935 178 1005 268 1005 268 1105.1 398 1105.1 398 818 329.1 818 329.1 462 451.8 462"/>
+    <rect class="st14" x="85" y="1005" width="107" height="100"/>
+    <text class="st1" transform="translate(116.6 1043)"><tspan x="0" y="0">SALEM</tspan></text>
+    <text class="st1" transform="translate(111.6 1058)"><tspan x="0" y="0">BRANCH</tspan></text>
+    <text class="st1" transform="translate(102.8 1073)"><tspan x="0" y="0">PRESIDENT</tspan></text>
+    <rect class="st14" x="192" y="1005" width="76" height="100"/>
+    <text class="st1" transform="translate(208.6 1050)"><tspan x="0" y="0">SALEM</tspan></text>
+    <text class="st1" transform="translate(208.9 1065)"><tspan x="0" y="0">CLERK</tspan></text>
+    <rect id="room-11" class="clickable st14" x="330" y="57" width="234" height="194"/>
+    <text class="st5" transform="translate(374.5 144)"><tspan x="0" y="0">Relief Society Room</tspan></text>
+    
+    <rect class="st12" x="330" y="251" width="78" height="60"/>
+    <text class="st1" transform="translate(344.2 285)"><tspan x="0" y="0">CLOSET</tspan></text>
+    <rect class="st12" x="408" y="251" width="78" height="60"/>
+    <text class="st1" transform="translate(422.2 285)"><tspan x="0" y="0">CLOSET</tspan></text>
+    <rect class="st12" x="486" y="251" width="78" height="60"/>
+    <text class="st1" transform="translate(500.2 285)"><tspan x="0" y="0">CLOSET</tspan></text>
+    <text class="st5" transform="translate(345.8 362)"><tspan x="0" y="0">Classroom</tspan></text>
+    <text class="st10" transform="translate(367 384)"><tspan x="0" y="0">105</tspan></text>
+    <rect id="room-stage" class="clickable st12" x="432" y="312" width="276" height="150"/>
+    <text class="st1" transform="translate(510 382)"><tspan x="0" y="0">PLATFORM · STAGE</tspan></text>
+    <rect class="st12" x="708.5" y="58" width="99.1" height="71.7"/>
+    <text class="st1" transform="translate(724.9 96)"><tspan x="0" y="0">STORAGE</tspan></text>
+    <rect class="st12" x="708.5" y="128" width="99.1" height="94"/>
+    <text class="st1" transform="translate(737.1 180)"><tspan x="0" y="0">MECH</tspan></text>
+    <rect class="st12" x="708.5" y="222" width="98.8" height="91"/>
+    <text class="st2" transform="translate(735.3 268.8)"><tspan x="0" y="0">WOMEN</tspan></text>
+    <rect class="st12" x="708.5" y="312.8" width="99.1" height="106.6"/>
+    <text class="st1" transform="translate(746 370)"><tspan x="0" y="0">MEN</tspan></text>
+    <rect class="st14" x="330" y="462" width="478" height="356"/>
+    <text class="st3" transform="translate(437 648)"><tspan x="0" y="0">CULTURAL HALL</tspan></text>
+    <rect class="st13" x="398" y="818" width="344" height="140"/>
+    <text class="st2" transform="translate(534.8 893)"><tspan x="0" y="0">OVERFLOW</tspan></text>
+    <rect id="room-1" class="clickable st14" x="398" y="958" width="344" height="310"/>
+    <text class="st3" transform="translate(505.7 1105)"><tspan x="0" y="0">CHAPEL</tspan></text>
+    <text class="st10" transform="translate(565.3 1132)"><tspan x="0" y="0">1</tspan></text>
+    <rect id="room-1b" class="clickable st14" x="398" y="1268" width="344" height="132"/>
+    <text class="st1" transform="translate(539.2 1340)"><tspan x="0" y="0">ROSTRUM</tspan></text>
+    <text class="st1" transform="translate(311.9 955)"><tspan x="0" y="0">FOYER</tspan></text>
+    <text class="st1" transform="translate(779.9 955)"><tspan x="0" y="0">FOYER</tspan></text>
+    <rect class="st14" x="809" y="57.7" width="142" height="164.3"/>
+    <text class="st8" transform="translate(844.6 131.4) scale(.9 1)"><tspan x="0" y="0">MATERIALS</tspan></text>
+    <text class="st9" transform="translate(842.1 147.2) scale(.9 1)"><tspan x="0" y="0">CENTER · 12</tspan></text>
+    <rect id="room-13" class="clickable st14" x="951" y="57.7" width="130" height="164.3"/>
+    <text class="st7" transform="translate(984.3 120.9) scale(.9 1)"><tspan x="0" y="0">Bethania</tspan></text>
+    <text class="st7" transform="translate(990.6 142) scale(.9 1)"><tspan x="0" y="0">Bishop</tspan></text>
+    
+    <rect class="st14" x="1081" y="57.7" width="76" height="164.3"/>
+    <text class="st9" transform="translate(1087.3 145.1) scale(.9 1)"><tspan x="0" y="0">BETHANIA</tspan></text>
+    <text class="st9" transform="translate(1101.5 160.9) scale(.9 1)"><tspan x="0" y="0">CLERK</tspan></text>
+    <text class="st1" transform="translate(965.7 248)"><tspan x="0" y="0">CORRIDOR</tspan></text>
+    <text class="st1" transform="translate(830 525.2) rotate(90)"><tspan x="0" y="0">CORRIDOR</tspan></text>
+    <rect id="room-15" class="clickable st14" x="859" y="268" width="253" height="160"/>
+    <text class="st5" transform="translate(908.8 340)"><tspan x="0" y="0">Family History Library</tspan></text>
+    <text class="st10" transform="translate(973.8 362)"><tspan x="0" y="0">106</tspan></text>
+    <rect class="st12" x="1112" y="268" width="44.7" height="80"/>
+    <text class="st1" transform="translate(1126.8 308)"><tspan x="0" y="0">CL</tspan></text>
+    <rect class="st12" x="1112" y="350" width="44.7" height="78"/>
+    <text class="st1" transform="translate(1126.8 389)"><tspan x="0" y="0">CL</tspan></text>
+    <text class="st1" transform="translate(941 494)"><tspan x="0" y="0">KITCHEN</tspan></text>
+    <rect id="room-17" class="clickable st14" x="863" y="535" width="158" height="90.2"/>
+    <text class="st1" transform="translate(919.6 583)"><tspan x="0" y="0">RM 107</tspan></text>
+    <rect id="room-18" class="clickable st14" x="863" y="625" width="158" height="92"/>
+    <text class="st1" transform="translate(919.6 675)"><tspan x="0" y="0">RM 108</tspan></text>
+    <rect id="room-19" class="clickable st14" x="863" y="716.9" width="158" height="102"/>
+    <text class="st1" transform="translate(919.6 770)"><tspan x="0" y="0">RM 109</tspan></text>
+    <rect class="st14" x="862" y="818.2" width="76" height="109.8"/>
+    <text class="st1" transform="translate(868.6 870)"><tspan x="0" y="0">PINNACLE</tspan></text>
+    <text class="st1" transform="translate(878.9 885)"><tspan x="0" y="0">CLERK</tspan></text>
+    <rect class="st14" x="938" y="818.2" width="104" height="109.8"/>
+    <text class="st1" transform="translate(958.6 863)"><tspan x="0" y="0">PINNACLE</tspan></text>
+    <text class="st1" transform="translate(963.6 878)"><tspan x="0" y="0">BRANCH</tspan></text>
+    <text class="st1" transform="translate(971.5 893)"><tspan x="0" y="0">PRES.</tspan></text>
+    <rect class="st12" x="1042" y="818.2" width="76" height="109.8"/>
+    <text class="st1" transform="translate(1056.8 878)"><tspan x="0" y="0">BOILER</tspan></text>
+    <rect class="st12" x="1118" y="818.2" width="80" height="109.8"/>
+    <text class="st1" transform="translate(1140.1 878)"><tspan x="0" y="0">MECH</tspan></text>
+    <rect class="st14" x="1198" y="818.2" width="90" height="109.8"/>
+    <text class="st1" transform="translate(1212.8 870)"><tspan x="0" y="0">CLASSRM</tspan></text>
+    <text class="st1" transform="translate(1232.9 885)"><tspan x="0" y="0">110</tspan></text>
+    <text class="st1" transform="translate(1056.7 960)"><tspan x="0" y="0">CORRIDOR</tspan></text>
+    <rect class="st14" x="862" y="985" width="190" height="157"/>
+    <text class="st5" transform="translate(928.7 1070)"><tspan x="0" y="0">Nursery</tspan></text><text class="st10" transform="translate(925.5 1092)"><tspan x="0" y="0">112–114</tspan></text>
+    <rect class="st12" x="1052" y="985" width="48" height="157"/>
+    <rect class="st12" x="1100" y="985" width="138" height="75"/>
+    <text class="st1" transform="translate(1155.5 1027)"><tspan x="0" y="0">MEN</tspan></text>
+    <rect class="st12" x="1100" y="1060" width="138" height="82"/>
+    <text class="st2" transform="translate(1145.1 1106)"><tspan x="0" y="0">WOMEN</tspan></text>
+    <rect class="st14" x="1330" y="759" width="102" height="103"/>
+    <text class="st1" transform="translate(1362.8 809)"><tspan x="0" y="0">RM 25</tspan></text>
+    <rect class="st14" x="1432" y="759" width="93" height="103"/>
+    <text class="st1" transform="translate(1459.8 809)"><tspan x="0" y="0">RM 26</tspan></text>
+    <rect class="st14" x="1330" y="862" width="195" height="230"/>
+    <text class="st1" transform="translate(1395.3 970)"><tspan x="0" y="0">PRIMARY</tspan></text>
+    <text class="st2" transform="translate(1389.6 986)"><tspan x="0" y="0" xml:space="preserve"> ROOM · 27</tspan></text>
+    <g class="st16">
+      <path class="st11" d="M1470,90l10,40-10-8-10,8,10-40Z"/>
+      <text class="st0" transform="translate(1464.7 82)"><tspan x="0" y="0">N</tspan></text>
+    </g>
+    <text class="st6" transform="translate(1150 1400)"><tspan x="0" y="0">BETHANIA WARD · FLOOR PLAN</tspan></text>
+  </g>
+
+
+      <!-- dimming veil -->
+      <rect class="veil" id="veil" x="-10" y="-10" width="1608" height="1525"/>
+
+      <!-- lifted highlight of selected room -->
+      <g id="hl">
+        <rect id="hlBase" x="0" y="0" width="0" height="0" fill="var(--room)"/>
+        <rect id="hlTint" x="0" y="0" width="0" height="0" fill="#fff" fill-opacity=".32" stroke="#fff" stroke-width="6"/>
+        <text id="hlLabel" class="lbl-num" x="0" y="0" style="font-size:22px;"></text>
+      </g>
+
+      <!-- walking route -->
+      <path id="routeGlow" d=""/>
+      <path id="routePath" d=""/>
+
+      <g id="startDot">
+        <circle cx="570" cy="1050" r="12" fill="#f8fafc"/>
+        <circle id="startInner" cx="570" cy="1050" r="6" fill="#0d1424"/>
+        <text x="570" y="1085" text-anchor="middle" style="font: 700 16px ui-sans-serif, system-ui, sans-serif; fill: #f8fafc; paint-order: stroke; stroke: #0d1424; stroke-width: 5px;">You start here</text>
+      </g>
+
+      <g id="destPin" style="--px:0px; --py:0px; transform: translate(var(--px), var(--py));">
+        <path id="pinShape" d="M0,0 C-4,-8 -18,-17 -18,-29 C-18,-40 -10,-47 0,-47 C10,-47 18,-40 18,-29 C18,-17 4,-8 0,0 Z" fill="#fff" stroke="#0d1424" stroke-width="2"/>
+        <circle cx="0" cy="-30" r="7" fill="#0d1424"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="panel">
+    <div class="hint">👋 Tap your class to see the room light up and the walking route from the chapel.</div>
+
+    <h3>Block 1 — Sunday School</h3>
+    <div class="time">10:05 – 10:30 AM</div>
+    <div id="block1"></div>
+
+    <h3>Block 2 — Priesthood &amp; Relief Society</h3>
+    <div class="time">10:35 – 11:00 AM</div>
+    <div id="block2"></div>
+
+    <h3>Color Key</h3>
+    <div class="key"><span class="dot" style="background:var(--ss)"></span> Sunday School</div>
+    <div class="key"><span class="dot" style="background:var(--eq)"></span> Elders Quorum</div>
+    <div class="key"><span class="dot" style="background:var(--rs)"></span> Relief Society</div>
+    <div class="key"><span class="dot" style="background:var(--ym)"></span> Young Men (Deacons / Teachers / Priests)</div>
+    <div class="key"><span class="dot" style="background:var(--yw)"></span> Young Women</div>
+  </div>
+</main>
+
+<script>
+if (!NodeList.prototype.forEach) NodeList.prototype.forEach = Array.prototype.forEach;
+(function () {
+  const ORG = {
+    ss: { color: '#10b981', bg: 'rgba(16,185,129,.18)' },
+    eq: { color: '#818cf8', bg: 'rgba(129,140,248,.18)' },
+    rs: { color: '#f472b6', bg: 'rgba(244,114,182,.18)' },
+    ym: { color: '#fbbf24', bg: 'rgba(251,191,36,.18)' },
+    yw: { color: '#a78bfa', bg: 'rgba(167,139,250,.18)' },
+  };
+
+  // Room geometry [x, y, w, h] and label anchor
+  const GEO = {
+    '1':    { r:[398,958,344,442],  lbl:[570,1190] },
+    '7':    { r:[127,466,141,154],  lbl:[197,550]  },
+    '8':    { r:[127,333,141,133],  lbl:[197,406]  },
+    '11':   { r:[330,57,234,194],   lbl:[447,162]  },
+    '13':   { r:[951,58,130,164],   lbl:[1016,150] },
+    '15':   { r:[859,268,253,160],  lbl:[986,355]  },
+    '17':   { r:[863,535,158,90],   lbl:[942,586]  },
+    '18':   { r:[863,625,158,92],   lbl:[942,677]  },
+    '19':   { r:[863,717,158,102],  lbl:[942,774]  },
+    '18+19':{ r:[863,625,158,194],  lbl:[942,726]  },
+    'stage':{ r:[432,312,276,150],  lbl:[570,395]  },
+    'stor': { r:[329,313,104,128],  lbl:[381,384]  },
+  };
+  // Walking routes from the chapel, along the real corridors
+  const ROUTES = {
+    '1':    [],
+    '7':    [[570,1050],[300,1050],[300,545],[200,545]],
+    '8':    [[570,1050],[300,1050],[300,400],[200,400]],
+    '11':   [[570,1050],[300,1050],[300,170],[430,170]],
+    '13':   [[570,1050],[840,1050],[840,245],[1016,245],[1016,150]],
+    '15':   [[570,1050],[840,1050],[840,345],[950,345]],
+    '17':   [[570,1050],[840,1050],[840,580],[935,580]],
+    '18':   [[570,1050],[840,1050],[840,670],[935,670]],
+    '19':   [[570,1050],[840,1050],[840,768],[935,768]],
+    '18+19':[[570,1050],[840,1050],[840,722],[935,722]],
+    'stage':[[570,1050],[570,400]],
+    'stor': [[570,1050],[300,1050],[300,377],[375,377]],
+  };
+  const PIN = { '1':[570,1140], '7':[197,543], '8':[197,398], '11':[447,155], '13':[1016,140], '15':[986,345], '17':[942,576], '18':[942,668], '19':[942,764], '18+19':[942,715], 'stage':[570,388], 'stor':[381,370] };
+  const NUM = { '7':'101', '8':'102', '15':'106', '17':'107', '18':'108', '19':'109', 'stor':'105' };
+  const BADGE = r => ({ 'stage':'Stage', '11':'RS Rm', '13':'Bishop', '18+19':'Rm 108–109' })[r] || 'Rm ' + (NUM[r] || r);
+
+  const CLASSES = [
+    { id:'b1-gd',  block:1, name:'Gospel Doctrine',    org:'ss', room:'1'     },
+    { id:'b1-gp',  block:1, name:'Gospel Principles',  org:'ss', room:'18+19' },
+    { id:'b1-14',  block:1, name:'SS Course 14–15',    org:'ss', room:'7'     },
+    { id:'b1-16',  block:1, name:'SS Course 16–17',    org:'ss', room:'8'     },
+    { id:'b1-11',  block:1, name:'SS Course 11–13',    org:'ss', room:'15'    },
+    { id:'b2-eq',  block:2, name:'Elders Quorum',      org:'eq', room:'1'     },
+    { id:'b2-rs',  block:2, name:'Relief Society',     org:'rs', room:'11'    },
+    { id:'b2-dq',  block:2, name:'Deacons Quorum',     org:'ym', room:'stor'  },
+    { id:'b2-tq',  block:2, name:'Teachers Quorum',    org:'ym', room:'stage' },
+    { id:'b2-pq',  block:2, name:'Priests Quorum',     org:'ym', room:'13'    },
+    { id:'b2-yw3', block:2, name:'Young Women 16–18',  org:'yw', room:'17'    },
+    { id:'b2-yw2', block:2, name:'Young Women 14–15',  org:'yw', room:'18'    },
+    { id:'b2-yw1', block:2, name:'Young Women 12–13',  org:'yw', room:'19'    },
+  ];
+  const TIMES = { 1:'10:05–10:30 AM', 2:'10:35–11:00 AM' };
+  const ROOM_NAMES = {
+    '1':'Chapel', '7':'Classroom 101 (west wing)', '8':'Classroom 102 (west wing)',
+    '11':'Relief Society Room', '13':"Bethania Bishop's Office (north hall)",
+    '15':'Family History Library — Rm 106 (north hall)',
+    '17':'Room 107 (east hall)', '18':'Room 108 (east hall)', '19':'Room 109 (east hall)',
+    '18+19':'Rooms 108 & 109 combined (east hall)',
+    'stage':'Platform / Stage (behind the Cultural Hall)',
+    'stor':'Classroom 105 (next to the stage)'
+  };
+
+  const infoBar  = document.getElementById('infoBar');
+  const infoText = document.getElementById('infoText');
+  const veil     = document.getElementById('veil');
+  const hl       = document.getElementById('hl');
+  const hlBase   = document.getElementById('hlBase');
+  const hlTint   = document.getElementById('hlTint');
+  const hlLabel  = document.getElementById('hlLabel');
+  const glow     = document.getElementById('routeGlow');
+  const route    = document.getElementById('routePath');
+  const startDot = document.getElementById('startDot');
+  const destPin  = document.getElementById('destPin');
+  let activeId = null;
+
+  // --- mobile zoom-to-route ---
+  const svgRoot  = document.querySelector('.map-wrap svg');
+  const FULL_VB  = [0, 0, 1588, 1505];
+  const raf      = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (f => setTimeout(() => f(Date.now()), 16));
+  const craf     = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : clearTimeout;
+  const nowMs    = () => (window.performance && performance.now) ? performance.now() : Date.now();
+  const isMobile = () => window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+  let vbAnim = null;
+  function setVB(vb) { svgRoot.setAttribute('viewBox', vb.join(' ')); }
+  function getVB() { return svgRoot.getAttribute('viewBox').split(/[\s,]+/).map(Number); }
+  function zoomTo(target) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setVB(target); return; }
+    craf(vbAnim);
+    const from = getVB(), t0 = nowMs(), dur = 450;
+    const ease = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+    const step = () => {
+      const k = Math.min(1, (nowMs() - t0) / dur), e = ease(k);
+      setVB(from.map((v, i) => v + (target[i] - v) * e));
+      if (k < 1) vbAnim = raf(step);
+    };
+    vbAnim = raf(step);
+  }
+  function focusBox(c) {
+    const [x, y, w, h] = GEO[c.room].r;
+    let minX = x, minY = y, maxX = x + w, maxY = y + h;
+    for (const p of ROUTES[c.room]) {
+      minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+      minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+    }
+    const pad = 80;
+    minX = Math.max(0, minX - pad);    minY = Math.max(0, minY - pad);
+    maxX = Math.min(1588, maxX + pad); maxY = Math.min(1505, maxY + pad);
+    return [minX, minY, maxX - minX, maxY - minY];
+  }
+
+  for (const c of CLASSES) {
+    const btn = document.createElement('button');
+    btn.className = 'class-btn';
+    btn.id = 'btn-' + c.id;
+    btn.style.color = ORG[c.org].color;
+    btn.innerHTML =
+      '<span class="dot" style="background:' + ORG[c.org].color + '"></span>' +
+      '<span style="color:#e8edf6">' + c.name + '</span>' +
+      '<span class="rm-badge">' + BADGE(c.room) + '</span>';
+    btn.addEventListener('click', () => (activeId === c.id ? clear() : select(c)));
+    document.getElementById('block' + c.block).appendChild(btn);
+  }
+
+  function attachRoomClick(elId, roomKey) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.addEventListener('click', () => {
+      const here = CLASSES.filter(c => c.room === roomKey || c.room.split('+').includes(roomKey));
+      select(here[0], here);
+    });
+  }
+  for (const r of Object.keys(GEO)) attachRoomClick('room-' + r, r);
+  attachRoomClick('room-1b', '1'); // rostrum counts as chapel
+
+  function select(c, roomMates) {
+    clear(true);
+    activeId = c.id;
+    const org = ORG[c.org];
+
+    document.getElementById('btn-' + c.id).classList.add('active');
+    veil.classList.add('show');
+
+    // lift the room above the veil and tint it
+    const [x, y, w, h] = GEO[c.room].r;
+    for (const el of [hlBase, hlTint]) {
+      el.setAttribute('x', x); el.setAttribute('y', y);
+      el.setAttribute('width', w); el.setAttribute('height', h);
+    }
+    hlTint.setAttribute('fill', org.color);
+    hlTint.setAttribute('stroke', org.color);
+    const [lx, ly] = GEO[c.room].lbl;
+    hlLabel.setAttribute('x', lx); hlLabel.setAttribute('y', ly);
+    hlLabel.textContent = BADGE(c.room);
+    hl.classList.add('show');
+
+    const pts = ROUTES[c.room];
+    if (pts.length) {
+      const d = 'M' + pts.map(p => p.join(',')).join(' L');
+      glow.setAttribute('d', d);
+      route.setAttribute('d', d);
+      route.style.stroke = org.color;
+      glow.classList.add('show');
+      route.classList.add('show');
+      document.getElementById('startInner').setAttribute('fill', org.color);
+      startDot.classList.add('show');
+    }
+
+    const [px, py] = PIN[c.room];
+    destPin.style.setProperty('--px', px + 'px');
+    destPin.style.setProperty('--py', py + 'px');
+    document.getElementById('pinShape').setAttribute('fill', org.color);
+    destPin.classList.add('show');
+
+    const mates = roomMates || [c];
+    const label = mates.length > 1 ? mates.map(m => m.name).join(' + ') + ' meet here' : c.name;
+    infoText.innerHTML =
+      '<strong>' + label + '</strong> &nbsp;→&nbsp; ' + ROOM_NAMES[c.room] +
+      ' <span class="pill" style="background:' + org.bg + '; color:' + org.color + '">Block ' + c.block + ' · ' + TIMES[c.block] + '</span>' +
+      (pts.length ? '' : ' &nbsp;<em>Stay put — it meets right in the chapel.</em>');
+    if (!document.getElementById('clearBtn')) {
+      const b = document.createElement('button');
+      b.id = 'clearBtn'; b.className = 'clear-btn'; b.textContent = 'Clear';
+      b.addEventListener('click', () => clear());
+      infoBar.appendChild(b);
+    }
+
+    if (isMobile()) {
+      zoomTo(focusBox(c));
+      try { document.querySelector('.map-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      catch (e) { document.querySelector('.map-wrap').scrollIntoView(); }
+    }
+  }
+
+  function clear(keepInfo) {
+    activeId = null;
+    zoomTo(FULL_VB);
+    document.querySelectorAll('.class-btn.active').forEach(el => el.classList.remove('active'));
+    veil.classList.remove('show');
+    hl.classList.remove('show');
+    glow.classList.remove('show');
+    route.classList.remove('show');
+    startDot.classList.remove('show');
+    destPin.classList.remove('show');
+    if (!keepInfo) {
+      const b = document.getElementById('clearBtn');
+      if (b) b.remove();
+      infoText.textContent = 'Tap a class in the list (or a room on the map) to see where to go. Routes start from the chapel.';
+    }
+  }
+})();
+</script>
+</body>
+</html>
