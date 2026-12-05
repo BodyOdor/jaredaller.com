@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { margin: 0; visibility: hidden; font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; background: #f7f4ee; color: #1c1915; }
+    main { max-width: 36rem; margin: 0 auto; padding: 4rem 1.25rem; }
+    a { color: #1d4e89; }
+  </style>
+  <script>
+    // GitHub Pages serves this file for any missing path. Only /sundayschool
+    // is a single-page app, so only those URLs are rewritten. A missing
+    // church-map path, or anything else, stays on this page.
+    // The app's index.html reads /sundayschool/?/rest and restores the path.
+    ;(function () {
+      var path = location.pathname
+      var app = '/sundayschool'
+      if (path !== app && path.indexOf(app + '/') !== 0) {
+        document.title = 'Page not found'
+        document.addEventListener('DOMContentLoaded', function () {
+          document.body.style.visibility = 'visible'
+        })
+        return
+      }
+      document.title = 'Bethania Sunday School'
+      var rest = path.split('/').slice(2).join('/').replace(/&/g, '~and~')
+      var query = location.search ? '&' + location.search.slice(1).replace(/&/g, '~and~') : ''
+      location.replace(
+        location.protocol +
+          '//' +
+          location.hostname +
+          (location.port ? ':' + location.port : '') +
+          app +
+          '/?/' +
+          rest +
+          query +
+          location.hash
+      )
+    })()
+  </script>
+</head>
+<body>
+  <main>
+    <h1>Page not found</h1>
+    <p>That address isn’t on this site.</p>
+    <ul>
+      <li><a href="/">Home</a></li>
+      <li><a href="/church-map/">Second hour class map</a></li>
+      <li><a href="/sundayschool/">Sunday School schedule</a></li>
+    </ul>
+  </main>
+</body>
+</html>
